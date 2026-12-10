@@ -13,6 +13,7 @@
 #include <QStyledItemDelegate>
 #include <QVBoxLayout>
 #include "CommandRegistry.h"
+#include "Icons.h"
 #include "Theme.h"
 
 namespace {
@@ -91,6 +92,19 @@ public:
         const QFontMetrics fm = option.fontMetrics;
 
         int x = area.left();
+        const Icons::Name rowIcon =
+            category == "Events"      ? Icons::Name::Calendar
+            : category == "Attendees" ? Icons::Name::People
+            : category == "Booking"   ? Icons::Name::Check
+            : category == "File"      ? Icons::Name::Save
+            : category == "Recovery"  ? Icons::Name::Alert
+            : category == "View"      ? Icons::Name::Contrast
+                                      : Icons::Name::Command;
+        const QPixmap pm = Icons::pixmap(rowIcon, 15, Theme::color(enabled ? "text-2" : "text-off"),
+                                         false, option.widget ? option.widget->devicePixelRatioF() : 1.0);
+        painter->drawPixmap(x, area.center().y() - 7, pm);
+        x += 24;
+
         if (!category.isEmpty()) {
             const QString catLabel = category + QStringLiteral("  ·  ");
             const int catW = fm.horizontalAdvance(catLabel);

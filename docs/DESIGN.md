@@ -1,24 +1,25 @@
-# GUI Design Notes
+# Smart Events — GUI Design Plan
 
-The Qt GUI follows `design-philosophies.md` (Linear, Geist, Primer, Atlassian, Stripe, Radix). Everything visual lives in `gui/Theme.cpp`; widgets only set properties (`variant`, `chip`, `role`, `invalid`, `state`).
+## 1. Visual Direction & Productive / Expressive Split
+- **Primary Language:** **Direction A — Windows 11 / Fluent 2** (calm, layered tonal surfaces, crisp 1px hairline borders, monoline 1.5px SVG iconography, Windows 11 motion timing), paired with **Linear's quiet chrome & density** and **IBM Carbon's productive/expressive split**.
+- **Subject-Grounded Concept ("Stagelight & Seating"):** Warm-neutral slate surfaces (`245°` base hue, low chroma) let event content lead; a single **Indigo-Violet Stagelight Accent (`258°`)** marks the primary action, active navigation indicator, and selected state. Status hues (`Open` emerald `155°`, `Almost Full` amber `72°`, `Full`/destructive crimson `25°`) are lightness-matched in OKLCH.
+- **Mode Split:**
+  - *Productive (default):* Fast, quiet, dense tables, filters, inspector forms, and toggles.
+  - *Expressive (budgeted moments):* Empty-state spot illustrations, the primary CTA, and booking confirmation (animated seat meter fill + undo toast). Never loops; disabled by Reduce Motion.
+- **High Contrast Fallback:** Light HC and Dark HC use flat opaque surfaces, high-contrast borders (`>= 3:1`), and plain icon + text in empty states.
 
-| Rule (section of the reference) | What the GUI does |
-|---|---|
-| Rank attention (§0.1) | The booking inspector leads. Lists use quiet panels; IDs, dates, venues and emails use secondary text. |
-| Felt, not seen (§0.2) | No grid lines. Rows are bands (hover and selected tone). One soft panel outline only. |
-| Colour as roles (§0.3, §3.6) | 12-step neutral and accent scales plus success, warning and danger. The stylesheet only references roles such as `@{text-2}`. |
-| Perceptual colour (§0.4) | Palette generated in OKLCH at one lightness per step across hues, then contrast-checked. |
-| Grid and shape (§0.6) | 4px spacing tokens, 36px rows, 32px controls. Radii: 6 for controls, 12 for panels. |
-| Type (§0.7) | 13px body, 12px captions, 20px titles with -0.02em tracking. Two weights (400, 600). Inter, then the system font. |
-| Motion (§0.8) | None. Every interaction is instant. |
-| Accessibility (§0.9) | Text at least 4.5:1, input borders at least 3:1 (checked in both modes). Keyboard focus rings only. State is always also text ("Full", "Almost Full"). |
-| Single primary (§3.2) | "Book Attendee" is the only solid button in the main window. Dialog submit buttons are primary inside their own dialog. |
-| Copy (§4.9) | Verb + noun buttons, errors say what to do next, empty states point to the first action, toasts name the item and have no trailing period. |
+## 2. Token System (OKLCH, `scripts/generate_tokens.py` -> `gui/ThemeTokens.inc`)
+- **Surfaces:** `app` (canvas/sidebar rail), `panel` (raised cards/dialogs), `well` (sunken Quick Book card), `fill` / `fill-hover` / `fill-active` (interactive steps).
+- **Borders:** `border-subtle` (hairline dividers), `border` (controls), `border-strong` (hover), `control` (input outlines `>= 3:1`).
+- **Text:** `text` (`>= 7:1`), `text-2` (`>= 4.5:1`), `text-off` (disabled).
+- **Semantic:** `accent`, `success`, `warning`, `danger` each with `-bg`, `-border`, `-text`, and solid fill.
 
-## Behaviour changes (GUI only, core untouched)
-- Register Attendee and New Event use dialogs with inline validation. Duplicate name or email keeps the dialog open.
-- Book and Cancel moved next to the event they change, and are disabled when they don't apply (hint text says why).
-- View > Dark Mode (Ctrl+Shift+D); follows the system until chosen, then remembered.
+## 3. Typography & Data Craft
+- **Fonts:** `Inter` / `Segoe UI` for UI; `JetBrains Mono` / `Cascadia Mono` / `Consolas` for IDs, shortcuts, and tabular counters.
+- **Type Scale & Weights:** `11px` section/kbd, `12px` caption/label/header, `13px` body, `14px` subheading/brand, `16px` sidebar title, `20px` view/inspector title. Max two weights (`400` Regular, `600` Semibold). Tabular numerals (`tnum`) enabled globally.
+- **Dates:** Month-name format everywhere (`1 Apr 2027` in tables, `Thu 1 Apr 2027` in inspector & dropdowns); ISO stored in `SortValue` for chronological sorting and search.
 
-## Not verified
-Written without a Qt toolchain: needs a first build and visual pass. Check the QDateEdit drop-down arrow and calendar popup, and the QMessageBox button row.
+## 4. Spacing, Shape & Motion
+- **Grid:** `4px` base (`4, 8, 12, 16, 24, 32, 40`).
+- **Radii:** One family: `6px` controls/inputs/rows, `12px` panels/menus/dialogs/toasts, `9999px` pills/switches.
+- **Motion (`gui/Motion.h/.cpp`):** `83ms` / `167ms` / `250ms` / `333ms` with decelerate `(0,0,0,1)` entering and accelerate `(1,0,1,1)` leaving. Honors Windows `SPI_GETCLIENTAREAANIMATION` and in-app **Reduce Motion** toggle.

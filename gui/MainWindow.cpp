@@ -6,6 +6,7 @@
 #include "DateUtil.h"
 #include "Delegates.h"
 #include "EventDialog.h"
+#include "Motion.h"
 #include "Storage.h"
 #include "Theme.h"
 #include <QAbstractItemView>
@@ -30,6 +31,7 @@
 #include <QMenu>
 #include <QMenuBar>
 #include <QMouseEvent>
+#include <QPainter>
 #include <QProgressBar>
 #include <QPushButton>
 #include <QResizeEvent>
@@ -65,6 +67,51 @@ QString formatDisplayDate(const std::string &isoDate) {
   return d.isValid() ? QLocale().toString(d, QStringLiteral("ddd d MMM yyyy"))
                      : toQ(isoDate);
 }
+
+QString formatTableDate(const std::string &isoDate) {
+  const QDate d = QDate::fromString(toQ(isoDate), QStringLiteral("yyyy-MM-dd"));
+  return d.isValid() ? QLocale().toString(d, QStringLiteral("d MMM yyyy"))
+                     : toQ(isoDate);
+}
+
+// Pill toggle switch visual indicator (owned by a checkable QPushButton row).
+class SwitchTrack : public QWidget {
+public:
+  explicit SwitchTrack(QWidget *parent = nullptr) : QWidget(parent) {
+    setFixedSize(32, 18);
+    setAttribute(Qt::WA_TransparentForMouseEvents);
+  }
+  void setChecked(bool on) {
+    if (checked_ == on) return;
+    checked_ = on;
+    update();
+  }
+  bool isChecked() const { return checked_; }
+
+protected:
+  void paintEvent(QPaintEvent *) override {
+    QPainter p(this);
+    p.setRenderHint(QPainter::Antialiasing, true);
+    const QRectF r(0.5, 0.5, width() - 1.0, height() - 1.0);
+    if (checked_) {
+      p.setPen(QPen(Theme::color("accent"), 1.0));
+      p.setBrush(Theme::color("accent"));
+    } else {
+      p.setPen(QPen(Theme::color("control"), 1.0));
+      p.setBrush(Theme::color("fill-active"));
+    }
+    p.drawRoundedRect(r, 9.0, 9.0);
+    const qreal thumbD = 12.0;
+    const qreal thumbX = checked_ ? (width() - thumbD - 3.0) : 3.0;
+    const qreal thumbY = (height() - thumbD) / 2.0;
+    p.setPen(Qt::NoPen);
+    p.setBrush(Theme::color(checked_ ? "on-solid" : "panel"));
+    p.drawEllipse(QRectF(thumbX, thumbY, thumbD, thumbD));
+  }
+
+private:
+  bool checked_ = false;
+};
 
 QLabel *makeLabel(const QString &text, const char *role) {
   auto *label = new QLabel(text);
@@ -192,7 +239,9 @@ void markSharedPrefixElision(QTableWidget *table, int col) {
 
 QWidget *makeEmptyState(const QString &title, const QString &body,
                         QPushButton *action = nullptr,
-                        QLabel **bodyOut = nullptr, bool compact = false) {
+                        QLabel **bodyOut = nullptr, bool compact = false,
+                        QLabel **illusOut = nullptr,
+                        Icons::Illustration illusKind = Icons::Illustration::NoEvents) {
   auto *page = new QWidget;
   auto *layout = new QVBoxLayout(page);
   if (compact) {
@@ -204,6 +253,14 @@ QWidget *makeEmptyState(const QString &title, const QString &body,
                                Theme::space6);
     layout->setSpacing(Theme::space2);
     layout->addStretch();
+  }
+  if (illusOut && !compact) {
+    auto *illus = new QLabel;
+    illus->setAlignment(Qt::AlignHCenter);
+    illus->setPixmap(Icons::illustration(illusKind, 96));
+    layout->addWidget(illus);
+    layout->addSpacing(Theme::space1);
+    *illusOut = illus;
   }
   auto *heading = makeLabel(title, "emptyTitle");
   heading->setAlignment(Qt::AlignHCenter);
@@ -228,6 +285,9 @@ QComboBox *makeSearchableCombo(const QString &placeholder) {
   combo->setEditable(true);
   combo->setInsertPolicy(QComboBox::NoInsert);
   combo->setMaxVisibleItems(10);
+  combo->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+  combo->setMinimumContentsLength(8);
+  combo->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
   combo->lineEdit()->setPlaceholderText(placeholder);
   auto *comp = new QCompleter(combo->model(), combo);
   comp->setFilterMode(Qt::MatchContains);
@@ -276,6 +336,7 @@ QString friendlyError(const std::exception &ex) {
 MainWindow::MainWindow(const QString &dataPath, QWidget *parent)
     : QMainWindow(parent), dataPath_(dataPath),
       autoSave_(QSettings().value("autoSave", true).toBool()) {
+  Motion::setReduceMotion(QSettings().value("reduceMotion", false).toBool());
   buildUi();
   if (QFile::exists(dataPath_)) {
     try {
@@ -774,6 +835,17 @@ void MainWindow::registerCommands() {
        [] { return Theme::highContrast(); },
        nullptr,
        [this] { setHighContrast(!Theme::highContrast()); }});
+  commands_.registerCommand(
+      {"view.reduceMotion",
+       "Reduce Motion",
+       {"animation", "accessibility", "motion"},
+       "View",
+       QKeySequence(),
+       true,
+       nullptr,
+       [] { return Motion::reduceMotion(); },
+       nullptr,
+       [this] { setReduceMotion(!Motion::reduceMotion()); }});
 }
 
 void MainWindow::buildMenus() {
@@ -821,6 +893,7 @@ void MainWindow::buildMenus() {
   viewMenu->addSeparator();
   commands_.bindAction("view.darkMode", this, viewMenu);
   commands_.bindAction("view.highContrast", this, viewMenu);
+  commands_.bindAction("view.reduceMotion", this, viewMenu);
 
   connect(fileMenu, &QMenu::aboutToShow, &commands_,
           &CommandRegistry::syncActions);
@@ -833,7 +906,7 @@ void MainWindow::buildMenus() {
 QWidget *MainWindow::buildSidebarRail() {
   auto *rail = new QFrame;
   rail->setObjectName("sidebarRail");
-  rail->setFixedWidth(220);
+  rail->setFixedWidth(224);
 
   auto *brand = new QLabel("Smart Events");
   brand->setFont(Theme::titleFont(16));
@@ -842,7 +915,9 @@ QWidget *MainWindow::buildSidebarRail() {
   brandRow->setSpacing(Theme::space1);
   brandRow->addWidget(brand, 1, Qt::AlignVCenter);
 #ifndef Q_OS_MACOS
-  appMenuBtn_ = makeButton(QStringLiteral("···"), "icon");
+  appMenuBtn_ = makeButton(QString(), "icon");
+  appMenuBtn_->setIcon(Icons::themeIcon(Icons::Name::More, 18, "text-2"));
+  appMenuBtn_->setIconSize(QSize(18, 18));
   appMenuBtn_->setFixedSize(32, 32);
   appMenuBtn_->setAccessibleName("Application menu");
   appMenuBtn_->setToolTip("Menu (File, Edit, View)");
@@ -862,11 +937,13 @@ QWidget *MainWindow::buildSidebarRail() {
   statusRow->addWidget(railStatusDot_, 0, Qt::AlignVCenter);
   statusRow->addWidget(railStatusText_, 1, Qt::AlignVCenter);
 
-  auto makeNavRow = [](const QString &label, QLabel **badgeOut,
-                       bool checkable = false) -> QPushButton * {
+  auto makeNavRow = [](const QString &label, Icons::Name iconName,
+                       QLabel **iconOut, QLabel **badgeOut,
+                       QWidget **switchOut = nullptr) -> QPushButton * {
+    const bool checkable = (switchOut != nullptr);
     auto *btn = new QPushButton;
     btn->setProperty("variant", "nav");
-    btn->setMinimumHeight(checkable ? 34 : 32);
+    btn->setMinimumHeight(checkable ? 34 : 34);
     btn->setFocusPolicy(Qt::TabFocus);
     btn->setAccessibleName(label);
     if (checkable)
@@ -874,8 +951,18 @@ QWidget *MainWindow::buildSidebarRail() {
     auto *row = new QHBoxLayout(btn);
     row->setContentsMargins(0, 0, 0, 0);
     row->setSpacing(Theme::space2);
+
+    auto *iconLbl = new QLabel;
+    iconLbl->setFixedSize(18, 18);
+    iconLbl->setAlignment(Qt::AlignCenter);
+    iconLbl->setPixmap(Icons::pixmap(iconName, 16, Theme::color("text-2")));
+    row->addWidget(iconLbl, 0, Qt::AlignVCenter);
+    if (iconOut)
+      *iconOut = iconLbl;
+
     auto *textLabel = makeLabel(label, "navText");
     row->addWidget(textLabel, 1, Qt::AlignVCenter);
+
     auto *badge = new QLabel("0");
     badge->setProperty("chip", "neutral");
     if (checkable) {
@@ -887,11 +974,17 @@ QWidget *MainWindow::buildSidebarRail() {
     row->addWidget(badge, 0, Qt::AlignVCenter);
     if (badgeOut)
       *badgeOut = badge;
+
+    if (checkable) {
+      auto *sw = new SwitchTrack;
+      row->addWidget(sw, 0, Qt::AlignVCenter);
+      *switchOut = sw;
+    }
     return btn;
   };
 
-  navEventsBtn_ = makeNavRow("Events", &navEventsBadge_);
-  navAttendeesBtn_ = makeNavRow("Attendees", &navAttendeesBadge_);
+  navEventsBtn_ = makeNavRow("Events", Icons::Name::Calendar, &navEventsIcon_, &navEventsBadge_);
+  navAttendeesBtn_ = makeNavRow("Attendees", Icons::Name::People, &navAttendeesIcon_, &navAttendeesBadge_);
   connect(navEventsBtn_, &QPushButton::clicked, this,
           [this] { switchView(ViewMode::Events); });
   connect(navAttendeesBtn_, &QPushButton::clicked, this,
@@ -899,12 +992,17 @@ QWidget *MainWindow::buildSidebarRail() {
 
   auto *paletteBtn = new QPushButton;
   paletteBtn->setProperty("variant", "nav");
-  paletteBtn->setMinimumHeight(32);
+  paletteBtn->setMinimumHeight(34);
   paletteBtn->setFocusPolicy(Qt::TabFocus);
   paletteBtn->setAccessibleName("Open Command Palette");
   auto *palLayout = new QHBoxLayout(paletteBtn);
   palLayout->setContentsMargins(0, 0, 0, 0);
   palLayout->setSpacing(Theme::space2);
+  railPaletteIcon_ = new QLabel;
+  railPaletteIcon_->setFixedSize(18, 18);
+  railPaletteIcon_->setAlignment(Qt::AlignCenter);
+  railPaletteIcon_->setPixmap(Icons::pixmap(Icons::Name::Command, 16, Theme::color("text-2")));
+  palLayout->addWidget(railPaletteIcon_, 0, Qt::AlignVCenter);
   palLayout->addWidget(makeLabel("Commands", "navText"), 1, Qt::AlignVCenter);
   auto *kbd = makeLabel("Ctrl+K", "kbd");
   kbd->setFont(Theme::monoFont(11));
@@ -913,15 +1011,22 @@ QWidget *MainWindow::buildSidebarRail() {
   connect(paletteBtn, &QPushButton::clicked, this,
           [this] { palette_->openPalette(); });
 
-  railAutoSaveBtn_ = makeNavRow("Auto-Save", &railAutoSaveBadge_, true);
+  railDivider_ = new QFrame;
+  railDivider_->setObjectName("sidebarDivider");
+  railDivider_->setFrameShape(QFrame::HLine);
+
+  railAutoSaveBtn_ = makeNavRow("Auto-Save", Icons::Name::Save, &railAutoSaveIcon_,
+                                &railAutoSaveBadge_, &railAutoSaveSwitch_);
   connect(railAutoSaveBtn_, &QPushButton::toggled, this,
           [this](bool on) { setAutoSave(on); });
 
-  railDarkBtn_ = makeNavRow("Dark Mode", &railDarkBadge_, true);
+  railDarkBtn_ = makeNavRow("Dark Mode", Icons::Name::Moon, &railDarkIcon_,
+                            &railDarkBadge_, &railDarkSwitch_);
   connect(railDarkBtn_, &QPushButton::toggled, this,
           [this](bool on) { setDarkMode(on); });
 
-  railContrastBtn_ = makeNavRow("High Contrast", &railContrastBadge_, true);
+  railContrastBtn_ = makeNavRow("High Contrast", Icons::Name::Contrast, &railContrastIcon_,
+                                &railContrastBadge_, &railContrastSwitch_);
   connect(railContrastBtn_, &QPushButton::toggled, this,
           [this](bool on) { setHighContrast(on); });
 
@@ -935,6 +1040,8 @@ QWidget *MainWindow::buildSidebarRail() {
   layout->addWidget(navEventsBtn_);
   layout->addWidget(navAttendeesBtn_);
   layout->addStretch();
+  layout->addWidget(railDivider_);
+  layout->addSpacing(Theme::space1);
   layout->addWidget(paletteBtn);
   layout->addWidget(railAutoSaveBtn_);
   layout->addWidget(railDarkBtn_);
@@ -971,7 +1078,9 @@ QWidget *MainWindow::buildCompactBar() {
   connect(cmdBtn, &QPushButton::clicked, this,
           [this] { palette_->openPalette(); });
 
-  compactMenuBtn_ = makeButton(QStringLiteral("···"), "icon");
+  compactMenuBtn_ = makeButton(QString(), "icon");
+  compactMenuBtn_->setIcon(Icons::themeIcon(Icons::Name::More, 18, "text-2"));
+  compactMenuBtn_->setIconSize(QSize(18, 18));
   compactMenuBtn_->setFixedSize(32, 32);
   compactMenuBtn_->setAccessibleName("Application menu");
   compactMenuBtn_->setToolTip("Menu (File, Edit, View)");
@@ -1051,6 +1160,8 @@ QWidget *MainWindow::buildEventsView() {
   }
 
   eventsNewBtn_ = makeButton("New Event", "primary");
+  eventsNewBtn_->setIcon(Icons::themeIcon(Icons::Name::Plus, 16, "on-solid"));
+  eventsNewBtn_->setIconSize(QSize(16, 16));
   connect(eventsNewBtn_, &QPushButton::clicked, this, &MainWindow::addEvent);
 
   auto *headerRow = new QHBoxLayout;
@@ -1064,14 +1175,31 @@ QWidget *MainWindow::buildEventsView() {
   eventsNewBtn_->setToolTip("New Event (Ctrl+N)");
 
   eventSearch_ = new QLineEdit;
+  eventSearch_->setProperty("searchInner", true);
   eventSearch_->setPlaceholderText(
-      "Filter events by name, date, time, or venue  (/)");
+      "Filter events by name, date, time, or venue");
   eventSearch_->setClearButtonEnabled(true);
+  eventSearch_->installEventFilter(this);
   connect(eventSearch_, &QLineEdit::textChanged, this,
           &MainWindow::filterEvents);
   eventSearch_->setAccessibleName("Filter events");
   connect(eventSearch_, &QLineEdit::returnPressed, this,
           &MainWindow::searchEvent);
+
+  eventSearchBox_ = new QFrame;
+  eventSearchBox_->setObjectName("searchBox");
+  auto *esLayout = new QHBoxLayout(eventSearchBox_);
+  esLayout->setContentsMargins(0, 0, 0, 0);
+  esLayout->setSpacing(Theme::space2);
+  eventSearchIcon_ = new QLabel;
+  eventSearchIcon_->setFixedSize(16, 16);
+  eventSearchIcon_->setPixmap(Icons::pixmap(Icons::Name::Search, 15, Theme::color("text-2")));
+  auto *esKbd = makeLabel("/", "kbd");
+  esKbd->setFont(Theme::monoFont(11));
+  esKbd->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
+  esLayout->addWidget(eventSearchIcon_, 0, Qt::AlignVCenter);
+  esLayout->addWidget(eventSearch_, 1);
+  esLayout->addWidget(esKbd, 0, Qt::AlignVCenter);
 
   eventsTable_ =
       makeTable({"Name", "Date", "Time", "Venue", "Booked", "Waitlist", "ID"});
@@ -1122,17 +1250,25 @@ QWidget *MainWindow::buildEventsView() {
     setStatusFilter(StatusFilter::All);
   });
 
+  QLabel *evEmptyIllus = nullptr;
+  QLabel *evMatchIllus = nullptr;
+  QLabel *evUnavailIllus = nullptr;
   eventsStack_ = new QStackedWidget;
   eventsStack_->addWidget(makeEmptyState(
       "No events yet", "Create your first event, then book attendees into it.",
-      emptyAdd));
+      emptyAdd, nullptr, false, &evEmptyIllus, Icons::Illustration::NoEvents));
   eventsStack_->addWidget(makeEmptyState(
       "No matching events", "Adjust your search or status filter.",
-      clearFilterBtn, &eventsFilterEmptyLabel_));
+      clearFilterBtn, &eventsFilterEmptyLabel_, false, &evMatchIllus,
+      Icons::Illustration::NoMatches));
   eventsStack_->addWidget(makeEmptyState(
       "Events unavailable",
-      "Your data file could not be loaded. Use the recovery actions above."));
+      "Your data file could not be loaded. Use the recovery actions above.",
+      nullptr, nullptr, false, &evUnavailIllus, Icons::Illustration::Unavailable));
   eventsStack_->addWidget(eventsTable_);
+  illustrationLabels_.append({evEmptyIllus, Icons::Illustration::NoEvents});
+  illustrationLabels_.append({evMatchIllus, Icons::Illustration::NoMatches});
+  illustrationLabels_.append({evUnavailIllus, Icons::Illustration::Unavailable});
 
   auto *panel = makePanel();
   auto *layout = new QVBoxLayout(panel);
@@ -1140,7 +1276,7 @@ QWidget *MainWindow::buildEventsView() {
                              Theme::space3);
   layout->setSpacing(Theme::space3);
   layout->addLayout(headerRow);
-  layout->addWidget(eventSearch_);
+  layout->addWidget(eventSearchBox_);
   layout->addWidget(eventsStack_, 1);
   return panel;
 }
@@ -1151,6 +1287,8 @@ QWidget *MainWindow::buildAttendeesView() {
   attendeesCount_ = makeLabel("0", "caption");
 
   attendeesRegisterBtn_ = makeButton("Register Attendee", "primary");
+  attendeesRegisterBtn_->setIcon(Icons::themeIcon(Icons::Name::Plus, 16, "on-solid"));
+  attendeesRegisterBtn_->setIconSize(QSize(16, 16));
   connect(attendeesRegisterBtn_, &QPushButton::clicked, this,
           &MainWindow::registerAttendee);
 
@@ -1163,13 +1301,30 @@ QWidget *MainWindow::buildAttendeesView() {
   attendeesRegisterBtn_->setToolTip("Register Attendee (Ctrl+Shift+N)");
 
   attendeeSearch_ = new QLineEdit;
+  attendeeSearch_->setProperty("searchInner", true);
   attendeeSearch_->setAccessibleName("Filter attendees");
-  attendeeSearch_->setPlaceholderText("Filter attendees by name or email  (/)");
+  attendeeSearch_->setPlaceholderText("Filter attendees by name or email");
   attendeeSearch_->setClearButtonEnabled(true);
+  attendeeSearch_->installEventFilter(this);
   connect(attendeeSearch_, &QLineEdit::textChanged, this,
           &MainWindow::filterAttendees);
   connect(attendeeSearch_, &QLineEdit::returnPressed, this,
           &MainWindow::searchAttendee);
+
+  attendeeSearchBox_ = new QFrame;
+  attendeeSearchBox_->setObjectName("searchBox");
+  auto *asLayout = new QHBoxLayout(attendeeSearchBox_);
+  asLayout->setContentsMargins(0, 0, 0, 0);
+  asLayout->setSpacing(Theme::space2);
+  attendeeSearchIcon_ = new QLabel;
+  attendeeSearchIcon_->setFixedSize(16, 16);
+  attendeeSearchIcon_->setPixmap(Icons::pixmap(Icons::Name::Search, 15, Theme::color("text-2")));
+  auto *asKbd = makeLabel("/", "kbd");
+  asKbd->setFont(Theme::monoFont(11));
+  asKbd->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
+  asLayout->addWidget(attendeeSearchIcon_, 0, Qt::AlignVCenter);
+  asLayout->addWidget(attendeeSearch_, 1);
+  asLayout->addWidget(asKbd, 0, Qt::AlignVCenter);
 
   attendeesTable_ = makeTable({"Name", "Email", "Bookings", "ID"});
   attendeesTable_->setAccessibleName("Attendees table");
@@ -1208,17 +1363,26 @@ QWidget *MainWindow::buildAttendeesView() {
   connect(clearFilterBtn, &QPushButton::clicked, this,
           [this] { attendeeSearch_->clear(); });
 
+  QLabel *attEmptyIllus = nullptr;
+  QLabel *attMatchIllus = nullptr;
+  QLabel *attUnavailIllus = nullptr;
   attendeesStack_ = new QStackedWidget;
   attendeesStack_->addWidget(
       makeEmptyState("No attendees yet",
-                     "Register someone to start taking bookings.", emptyAdd));
+                     "Register someone to start taking bookings.", emptyAdd,
+                     nullptr, false, &attEmptyIllus, Icons::Illustration::NoAttendees));
   attendeesStack_->addWidget(
       makeEmptyState("No matching attendees", "Try a different name or email.",
-                     clearFilterBtn, &attendeesFilterEmptyLabel_));
+                     clearFilterBtn, &attendeesFilterEmptyLabel_, false,
+                     &attMatchIllus, Icons::Illustration::NoMatches));
   attendeesStack_->addWidget(makeEmptyState(
       "Attendees unavailable",
-      "Your data file could not be loaded. Use the recovery actions above."));
+      "Your data file could not be loaded. Use the recovery actions above.",
+      nullptr, nullptr, false, &attUnavailIllus, Icons::Illustration::Unavailable));
   attendeesStack_->addWidget(attendeesTable_);
+  illustrationLabels_.append({attEmptyIllus, Icons::Illustration::NoAttendees});
+  illustrationLabels_.append({attMatchIllus, Icons::Illustration::NoMatches});
+  illustrationLabels_.append({attUnavailIllus, Icons::Illustration::Unavailable});
 
   auto *panel = makePanel();
   auto *layout = new QVBoxLayout(panel);
@@ -1226,23 +1390,31 @@ QWidget *MainWindow::buildAttendeesView() {
                              Theme::space3);
   layout->setSpacing(Theme::space3);
   layout->addLayout(headerRow);
-  layout->addWidget(attendeeSearch_);
+  layout->addWidget(attendeeSearchBox_);
   layout->addWidget(attendeesStack_, 1);
   return panel;
 }
 
 QWidget *MainWindow::buildEventInspector() {
+  QLabel *noneIllus = nullptr;
   auto *none = makeEmptyState("No event selected",
                               "Select an event to inspect capacity, book "
-                              "attendees, or manage the waitlist.");
+                              "attendees, or manage the waitlist.",
+                              nullptr, nullptr, false, &noneIllus,
+                              Icons::Illustration::NoSelection);
+  illustrationLabels_.append({noneIllus, Icons::Illustration::NoSelection});
 
   eventTitle_ = new QLabel;
   eventTitle_->setFont(Theme::titleFont(20));
   eventTitle_->setWordWrap(true);
   editEventBtn_ = makeButton("Edit");
+  editEventBtn_->setIcon(Icons::themeIcon(Icons::Name::Edit, 15, "text"));
+  editEventBtn_->setIconSize(QSize(15, 15));
   editEventBtn_->setAccessibleName("Edit Event");
   editEventBtn_->setToolTip("Edit Event (Ctrl+E)");
   deleteEventBtn_ = makeButton("Delete Event", "danger");
+  deleteEventBtn_->setIcon(Icons::themeIcon(Icons::Name::Delete, 15, "danger-text"));
+  deleteEventBtn_->setIconSize(QSize(15, 15));
   deleteEventBtn_->setAccessibleName("Delete Event");
   deleteEventBtn_->setToolTip("Delete Event (Del)");
   connect(editEventBtn_, &QPushButton::clicked, this, &MainWindow::editEvent);
@@ -1250,23 +1422,46 @@ QWidget *MainWindow::buildEventInspector() {
           &MainWindow::deleteEvent);
 
   auto *titleRow = new QHBoxLayout;
-  titleRow->setSpacing(Theme::space1);
+  titleRow->setSpacing(Theme::space2);
   titleRow->addWidget(eventTitle_, 1);
-  titleRow->addWidget(editEventBtn_);
+  titleRow->addWidget(editEventBtn_, 0, Qt::AlignTop);
 
-  eventMeta_ = makeLabel("", "muted");
-  eventMeta_->setWordWrap(true);
+  auto makeMetaItem = [](Icons::Name iconName, QLabel **iconOut, QLabel **textOut) {
+    auto *w = new QWidget;
+    auto *l = new QHBoxLayout(w);
+    l->setContentsMargins(0, 0, 0, 0);
+    l->setSpacing(Theme::space1);
+    auto *ic = new QLabel;
+    ic->setFixedSize(15, 15);
+    ic->setPixmap(Icons::pixmap(iconName, 14, Theme::color("text-2")));
+    auto *tx = makeLabel("", "muted");
+    l->addWidget(ic, 0, Qt::AlignVCenter);
+    l->addWidget(tx, 0, Qt::AlignVCenter);
+    *iconOut = ic;
+    *textOut = tx;
+    return w;
+  };
+  auto *metaRow = new QHBoxLayout;
+  metaRow->setContentsMargins(0, 0, 0, 0);
+  metaRow->setSpacing(Theme::space3);
+  metaRow->addWidget(makeMetaItem(Icons::Name::Calendar, &eventMetaDateIcon_, &eventMetaDate_));
+  metaRow->addWidget(makeMetaItem(Icons::Name::Clock, &eventMetaTimeIcon_, &eventMetaTime_));
+  auto *venueItem = makeMetaItem(Icons::Name::Pin, &eventMetaVenueIcon_, &eventMetaVenue_);
+  eventMetaVenue_->setWordWrap(true);
+  metaRow->addWidget(venueItem, 1);
+
   eventDescription_ = makeLabel("", "caption");
   eventDescription_->setWordWrap(true);
   eventDescription_->hide();
 
   auto *headerGroup = new QVBoxLayout;
-  headerGroup->setSpacing(Theme::space1);
+  headerGroup->setSpacing(Theme::space2);
   headerGroup->addLayout(titleRow);
-  headerGroup->addWidget(eventMeta_);
+  headerGroup->addLayout(metaRow);
   headerGroup->addWidget(eventDescription_);
 
   seatsLabel_ = new QLabel;
+  seatsLabel_->setFont(Theme::monoFont(12));
   statusChip_ = new QLabel;
   setChip(statusChip_, "success", "Open");
   seatMeter_ = new QProgressBar;
@@ -1275,6 +1470,15 @@ QWidget *MainWindow::buildEventInspector() {
   seatRow->addWidget(seatsLabel_);
   seatRow->addStretch();
   seatRow->addWidget(statusChip_);
+
+  auto *capacityCard = new QFrame;
+  capacityCard->setObjectName("capacityCard");
+  auto *capLayout = new QVBoxLayout(capacityCard);
+  capLayout->setContentsMargins(Theme::space3, Theme::space2, Theme::space3,
+                                Theme::space3);
+  capLayout->setSpacing(Theme::space2);
+  capLayout->addLayout(seatRow);
+  capLayout->addWidget(seatMeter_);
 
   quickBookCombo_ = makeSearchableCombo(
       QString::fromUtf8("Search attendee by name or email\xE2\x80\xA6"));
@@ -1286,6 +1490,8 @@ QWidget *MainWindow::buildEventInspector() {
           &MainWindow::updateActions);
 
   bookButton_ = makeButton("Book Attendee", "primary");
+  bookButton_->setIcon(Icons::themeIcon(Icons::Name::Check, 16, "on-solid"));
+  bookButton_->setIconSize(QSize(16, 16));
   bookButton_->setToolTip("Book Attendee (Ctrl+B)");
   cancelButton_ = makeButton("Cancel Booking");
   cancelButton_->setToolTip("Cancel Booking (Ctrl+Shift+B)");
@@ -1369,12 +1575,12 @@ QWidget *MainWindow::buildEventInspector() {
   waitlistHeader->addStretch();
 
   auto *detail = new QWidget;
+  detail->setMinimumWidth(0);
   eventDetailLayout_ = new QVBoxLayout(detail);
   eventDetailLayout_->setContentsMargins(0, 0, 0, 0);
   eventDetailLayout_->setSpacing(Theme::space3);
   eventDetailLayout_->addLayout(headerGroup);
-  eventDetailLayout_->addLayout(seatRow);
-  eventDetailLayout_->addWidget(seatMeter_);
+  eventDetailLayout_->addWidget(capacityCard);
   eventDetailLayout_->addWidget(well);
   eventDetailLayout_->addLayout(confirmedHeader);
   eventDetailLayout_->addWidget(confirmedStack_, 1);
@@ -1416,17 +1622,24 @@ QWidget *MainWindow::buildEventInspector() {
 }
 
 QWidget *MainWindow::buildAttendeeInspector() {
+  QLabel *noneIllus = nullptr;
   auto *none = makeEmptyState(
       "No attendee selected",
-      "Select an attendee to view or manage their event bookings.");
+      "Select an attendee to view or manage their event bookings.",
+      nullptr, nullptr, false, &noneIllus, Icons::Illustration::NoSelection);
+  illustrationLabels_.append({noneIllus, Icons::Illustration::NoSelection});
 
   attendeeTitle_ = new QLabel;
   attendeeTitle_->setFont(Theme::titleFont(20));
   attendeeTitle_->setWordWrap(true);
   editAttendeeBtn_ = makeButton("Edit");
+  editAttendeeBtn_->setIcon(Icons::themeIcon(Icons::Name::Edit, 15, "text"));
+  editAttendeeBtn_->setIconSize(QSize(15, 15));
   editAttendeeBtn_->setAccessibleName("Edit Attendee");
   editAttendeeBtn_->setToolTip("Edit Attendee (Ctrl+Shift+E)");
   deleteAttendeeBtn_ = makeButton("Delete Attendee", "danger");
+  deleteAttendeeBtn_->setIcon(Icons::themeIcon(Icons::Name::Delete, 15, "danger-text"));
+  deleteAttendeeBtn_->setIconSize(QSize(15, 15));
   deleteAttendeeBtn_->setAccessibleName("Delete Attendee");
   deleteAttendeeBtn_->setToolTip("Delete Attendee (Ctrl+Shift+Backspace)");
   connect(editAttendeeBtn_, &QPushButton::clicked, this,
@@ -1465,6 +1678,8 @@ QWidget *MainWindow::buildAttendeeInspector() {
   attendeeBookStateChip_->hide();
 
   bookEventBtn_ = makeButton("Book Event", "primary");
+  bookEventBtn_->setIcon(Icons::themeIcon(Icons::Name::Check, 16, "on-solid"));
+  bookEventBtn_->setIconSize(QSize(16, 16));
   bookEventBtn_->setToolTip("Book Event (Ctrl+B)");
   connect(bookEventBtn_, &QPushButton::clicked, this,
           &MainWindow::bookFromAttendeeInspector);
@@ -1517,6 +1732,7 @@ QWidget *MainWindow::buildAttendeeInspector() {
   bookingsHeader->addStretch();
 
   auto *detail = new QWidget;
+  detail->setMinimumWidth(0);
   attendeeDetailLayout_ = new QVBoxLayout(detail);
   attendeeDetailLayout_->setContentsMargins(0, 0, 0, 0);
   attendeeDetailLayout_->setSpacing(Theme::space3);
@@ -1572,6 +1788,16 @@ void MainWindow::trackHover(QAbstractItemView *view, HoverDelegate *delegate) {
 }
 
 bool MainWindow::eventFilter(QObject *watched, QEvent *event) {
+  if (watched == eventSearch_ || watched == attendeeSearch_) {
+    QFrame *box = (watched == eventSearch_) ? eventSearchBox_ : attendeeSearchBox_;
+    auto *edit = static_cast<QLineEdit *>(watched);
+    if (box && (event->type() == QEvent::FocusIn || event->type() == QEvent::FocusOut ||
+                event->type() == QEvent::EnabledChange)) {
+      box->setProperty("focused", event->type() == QEvent::FocusIn && edit->isEnabled());
+      box->setProperty("disabled", !edit->isEnabled());
+      Theme::repolish(box);
+    }
+  }
   if (watched == restoreBackupBtn_ && event->type() == QEvent::FocusIn &&
       restoreBackupBtn_->property("inactive").toBool() && toast_) {
     toast_->showMessage(QString("No backup file (%1.bak) exists to restore")
@@ -1619,6 +1845,15 @@ bool MainWindow::eventFilter(QObject *watched, QEvent *event) {
     }
   }
   return QMainWindow::eventFilter(watched, event);
+}
+
+void MainWindow::changeEvent(QEvent *event) {
+  QMainWindow::changeEvent(event);
+  if (event->type() == QEvent::ApplicationPaletteChange ||
+      event->type() == QEvent::StyleChange) {
+    refreshThemeVisuals();
+    updateSidebarState();
+  }
 }
 
 void MainWindow::resizeEvent(QResizeEvent *event) {
@@ -1820,7 +2055,10 @@ void MainWindow::refreshAll() {
         nameCell->setToolTip(toQ(e->name()));
         auto* idCell = cell(QString::number(e->id()), true, true, true);
         idCell->setData(ItemRole::SortValue, qint64(e->id()));
-        auto* dateCell = cell(toQ(e->date()), true, false, false);
+        auto* dateCell = cell(formatTableDate(e->date()), true, false, false);
+        const QDate qd = QDate::fromString(toQ(e->date()), QStringLiteral("yyyy-MM-dd"));
+        dateCell->setData(ItemRole::SortValue, qint64(qd.isValid() ? qd.toJulianDay() : 0));
+        dateCell->setToolTip(formatDisplayDate(e->date()));
         auto* timeCell = cell(toQ(e->time()), true, false, false);
         timeCell->setData(ItemRole::SortValue, qint64(DateUtil::timeToMinutes(e->time())));
         auto* venueCell = cell(toQ(e->venue()), true);
@@ -1983,9 +2221,9 @@ void MainWindow::refreshDetails() {
   eventInspectorStack_->setCurrentIndex(1);
 
   eventTitle_->setText(toQ(e->name()));
-  const QString dateText = formatDisplayDate(e->date());
-  eventMeta_->setText(QString("%1  \xC2\xB7  %2  \xC2\xB7  %3")
-                          .arg(dateText, toQ(e->time()), toQ(e->venue())));
+  eventMetaDate_->setText(formatDisplayDate(e->date()));
+  eventMetaTime_->setText(toQ(e->time()));
+  eventMetaVenue_->setText(toQ(e->venue()));
   const QString desc = toQ(e->description()).trimmed();
   eventDescription_->setText(desc);
   eventDescription_->setVisible(!desc.isEmpty());
@@ -1996,7 +2234,12 @@ void MainWindow::refreshDetails() {
   seatsLabel_->setText(
       QString("%1 of %2 seats booked").arg(booked).arg(capacity));
   seatMeter_->setRange(0, capacity);
-  seatMeter_->setValue(booked);
+  if (lastMeterEventId_ == e->id()) {
+    Motion::animate(seatMeter_, "value", booked, Motion::kNormal);
+  } else {
+    lastMeterEventId_ = e->id();
+    seatMeter_->setValue(booked);
+  }
   seatMeter_->setProperty("state", status == StatusFilter::Full         ? "full"
                                    : status == StatusFilter::AlmostFull ? "warn"
                                                                         : "ok");
@@ -2336,15 +2579,22 @@ void MainWindow::updateActions() {
 }
 
 void MainWindow::updateSidebarState() {
-  navEventsBtn_->setProperty("active", activeView_ == ViewMode::Events);
-  navAttendeesBtn_->setProperty("active", activeView_ == ViewMode::Attendees);
+  const bool evActive = (activeView_ == ViewMode::Events);
+  const bool attActive = (activeView_ == ViewMode::Attendees);
+  navEventsBtn_->setProperty("active", evActive);
+  navAttendeesBtn_->setProperty("active", attActive);
   Theme::repolish(navEventsBtn_);
   Theme::repolish(navAttendeesBtn_);
+  if (navEventsIcon_)
+    navEventsIcon_->setPixmap(Icons::pixmap(Icons::Name::Calendar, 16,
+                                            Theme::color(evActive ? "accent-text" : "text-2"), evActive));
+  if (navAttendeesIcon_)
+    navAttendeesIcon_->setPixmap(Icons::pixmap(Icons::Name::People, 16,
+                                               Theme::color(attActive ? "accent-text" : "text-2"), attActive));
 
   if (compactEventsBtn_ && compactAttendeesBtn_) {
-    compactEventsBtn_->setProperty("active", activeView_ == ViewMode::Events);
-    compactAttendeesBtn_->setProperty("active",
-                                      activeView_ == ViewMode::Attendees);
+    compactEventsBtn_->setProperty("active", evActive);
+    compactAttendeesBtn_->setProperty("active", attActive);
     Theme::repolish(compactEventsBtn_);
     Theme::repolish(compactAttendeesBtn_);
   }
@@ -2359,8 +2609,8 @@ void MainWindow::updateSidebarState() {
   eventsSegFrame_->setVisible(!degradedMode_);
   eventsNewBtn_->setVisible(!degradedMode_);
   attendeesRegisterBtn_->setVisible(!degradedMode_);
-  eventSearch_->setVisible(!degradedMode_);
-  attendeeSearch_->setVisible(!degradedMode_);
+  eventSearchBox_->setVisible(!degradedMode_);
+  attendeeSearchBox_->setVisible(!degradedMode_);
 
   for (int i = 0; i < 4; ++i) {
     segFilterButtons_[i]->blockSignals(true);
@@ -2381,6 +2631,13 @@ void MainWindow::updateSidebarState() {
   railContrastBtn_->blockSignals(true);
   railContrastBtn_->setChecked(Theme::highContrast());
   railContrastBtn_->blockSignals(false);
+
+  if (auto *sw = static_cast<SwitchTrack *>(railAutoSaveSwitch_))
+    sw->setChecked(autoSave_ && !degradedMode_);
+  if (auto *sw = static_cast<SwitchTrack *>(railDarkSwitch_))
+    sw->setChecked(Theme::mode() == Theme::Mode::Dark);
+  if (auto *sw = static_cast<SwitchTrack *>(railContrastSwitch_))
+    sw->setChecked(Theme::highContrast());
 
   setChip(railAutoSaveBadge_,
           autoSave_ && !degradedMode_ ? "subtle" : "neutral",
@@ -2761,6 +3018,7 @@ void MainWindow::filterEvents(const QString &query) {
         needle.isEmpty() ||
         eventsTable_->item(row, EventCol::Name)->text().toLower().contains(needle) ||
         eventsTable_->item(row, EventCol::Date)->text().toLower().contains(needle) ||
+        (ev && toQ(ev->date()).toLower().contains(needle)) ||
         eventsTable_->item(row, EventCol::Time)->text().toLower().contains(needle) ||
         eventsTable_->item(row, EventCol::Venue)->text().toLower().contains(needle) ||
         eventsTable_->item(row, EventCol::Id)->text().toLower().contains(needle);
@@ -3026,6 +3284,7 @@ void MainWindow::setDarkMode(bool dark) {
                dark ? Theme::Mode::Dark : Theme::Mode::Light,
                Theme::contrast());
   QSettings().setValue("appearance", dark ? "dark" : "light");
+  refreshThemeVisuals();
   refreshAll();
 }
 
@@ -3034,7 +3293,59 @@ void MainWindow::setHighContrast(bool high) {
                Theme::mode(),
                high ? Theme::Contrast::High : Theme::Contrast::Standard);
   QSettings().setValue("highContrast", high);
+  refreshThemeVisuals();
   refreshAll();
+}
+
+void MainWindow::setReduceMotion(bool reduce) {
+  Motion::setReduceMotion(reduce);
+  QSettings().setValue("reduceMotion", reduce);
+  commands_.syncActions();
+}
+
+void MainWindow::refreshThemeVisuals() {
+  if (appMenuBtn_)
+    appMenuBtn_->setIcon(Icons::themeIcon(Icons::Name::More, 18, "text-2"));
+  if (compactMenuBtn_)
+    compactMenuBtn_->setIcon(Icons::themeIcon(Icons::Name::More, 18, "text-2"));
+  if (railPaletteIcon_)
+    railPaletteIcon_->setPixmap(Icons::pixmap(Icons::Name::Command, 16, Theme::color("text-2")));
+  if (railAutoSaveIcon_)
+    railAutoSaveIcon_->setPixmap(Icons::pixmap(Icons::Name::Save, 16, Theme::color("text-2")));
+  if (railDarkIcon_)
+    railDarkIcon_->setPixmap(Icons::pixmap(Icons::Name::Moon, 16, Theme::color("text-2")));
+  if (railContrastIcon_)
+    railContrastIcon_->setPixmap(Icons::pixmap(Icons::Name::Contrast, 16, Theme::color("text-2")));
+  if (eventSearchIcon_)
+    eventSearchIcon_->setPixmap(Icons::pixmap(Icons::Name::Search, 15, Theme::color("text-2")));
+  if (attendeeSearchIcon_)
+    attendeeSearchIcon_->setPixmap(Icons::pixmap(Icons::Name::Search, 15, Theme::color("text-2")));
+  if (eventsNewBtn_)
+    eventsNewBtn_->setIcon(Icons::themeIcon(Icons::Name::Plus, 16, "on-solid"));
+  if (attendeesRegisterBtn_)
+    attendeesRegisterBtn_->setIcon(Icons::themeIcon(Icons::Name::Plus, 16, "on-solid"));
+  if (editEventBtn_)
+    editEventBtn_->setIcon(Icons::themeIcon(Icons::Name::Edit, 15, "text"));
+  if (deleteEventBtn_)
+    deleteEventBtn_->setIcon(Icons::themeIcon(Icons::Name::Delete, 15, "danger-text"));
+  if (bookButton_)
+    bookButton_->setIcon(Icons::themeIcon(Icons::Name::Check, 16, "on-solid"));
+  if (editAttendeeBtn_)
+    editAttendeeBtn_->setIcon(Icons::themeIcon(Icons::Name::Edit, 15, "text"));
+  if (deleteAttendeeBtn_)
+    deleteAttendeeBtn_->setIcon(Icons::themeIcon(Icons::Name::Delete, 15, "danger-text"));
+  if (bookEventBtn_)
+    bookEventBtn_->setIcon(Icons::themeIcon(Icons::Name::Check, 16, "on-solid"));
+  if (eventMetaDateIcon_)
+    eventMetaDateIcon_->setPixmap(Icons::pixmap(Icons::Name::Calendar, 14, Theme::color("text-2")));
+  if (eventMetaTimeIcon_)
+    eventMetaTimeIcon_->setPixmap(Icons::pixmap(Icons::Name::Clock, 14, Theme::color("text-2")));
+  if (eventMetaVenueIcon_)
+    eventMetaVenueIcon_->setPixmap(Icons::pixmap(Icons::Name::Pin, 14, Theme::color("text-2")));
+  for (const auto &pair : illustrationLabels_) {
+    if (pair.first)
+      pair.first->setPixmap(Icons::illustration(pair.second, 96));
+  }
 }
 
 void MainWindow::setAutoSave(bool enabled) {

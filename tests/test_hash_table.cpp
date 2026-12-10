@@ -29,3 +29,17 @@ TEST(hash_clear_resets_size) {
     CHECK(t.size() == 0);
     CHECK(!t.contains("x"));
 }
+
+TEST(hash_iterators_and_subscript) {
+    HashTable<std::string, int> t;
+    t["a"] = 10;
+    t["b"] = 20;
+    CHECK_EQ(t["a"], 10);
+    CHECK(!t.insertOrAssign("a", 15));
+    CHECK(t.insertOrAssign("c", 30));
+    CHECK_EQ(t.size(), std::size_t{3});
+
+    int sum = 0;
+    for (const auto& entry : t) sum += entry.second;
+    CHECK_EQ(sum, 65);
+}

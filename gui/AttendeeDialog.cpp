@@ -5,6 +5,7 @@
 #include <QPushButton>
 #include <QVBoxLayout>
 #include "FormField.h"
+#include "Icons.h"
 #include "Theme.h"
 
 namespace {
@@ -36,6 +37,8 @@ AttendeeDialog::AttendeeDialog(QWidget* parent) : QDialog(parent), name_(new QLi
     cancel->setFocusPolicy(Qt::TabFocus);
     auto* submit = new QPushButton("Register Attendee");
     submit->setProperty("variant", "primary");
+    submit->setIcon(Icons::themeIcon(Icons::Name::Check, 15, "on-solid"));
+    submit->setIconSize(QSize(15, 15));
     submit->setFocusPolicy(Qt::TabFocus);
     submit->setDefault(true);
     submitButton_ = submit;

@@ -4,6 +4,7 @@
 #include <iostream>
 #include <string>
 #include "EventList.h"
+#include "EventManager.h"
 #include "HashTable.h"
 #include "Queue.h"
 
@@ -51,6 +52,28 @@ int main() {
         if (found != 2u * kLookups) std::cerr << "lookup mismatch\n";
         std::cout << std::left << std::setw(10) << n << std::fixed << std::setprecision(5)
                   << std::setw(22) << listUs << std::setw(22) << hashUs << std::setw(22) << queueUs << '\n';
+    }
+
+    std::cout << "\nBooking & Cancel at Scale:\n";
+    std::cout << std::left << std::setw(10) << "N"
+              << std::setw(22) << "book (us/op)"
+              << std::setw(22) << "cancel+promote (us/op)" << '\n';
+    for (int n : {1000, 10000}) {
+        EventManager m;
+        int e = m.createEvent("Bench", "2026-12-01", "Hall", n / 2);
+        for (int i = 1; i <= n; ++i)
+            m.registerAttendee("User" + std::to_string(i), "u" + std::to_string(i) + "@x.com");
+
+        auto t0 = Clock::now();
+        for (int i = 1; i <= n; ++i) m.book(e, i);
+        double bookUs = microsecondsSince(t0) / n;
+
+        t0 = Clock::now();
+        for (int i = 1; i <= n / 2; ++i) m.cancel(e, i);
+        double cancelUs = microsecondsSince(t0) / (n / 2);
+
+        std::cout << std::left << std::setw(10) << n << std::fixed << std::setprecision(5)
+                  << std::setw(22) << bookUs << std::setw(22) << cancelUs << '\n';
     }
     return 0;
 }

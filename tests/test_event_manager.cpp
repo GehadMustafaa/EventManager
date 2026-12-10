@@ -55,3 +55,86 @@ TEST(manager_delete_event_frees_name) {
     CHECK(m.events().empty());
     m.createEvent("Show", "2026-06-02", "Arena", 1);
 }
+
+TEST(manager_date_validation_rejects_invalid_dates) {
+    EventManager m;
+    CHECK_THROWS(m.createEvent("Bad1", "banana", "Hall", 5));
+    CHECK_THROWS(m.createEvent("Bad2", "2026-13-01", "Hall", 5));
+    CHECK_THROWS(m.createEvent("Bad3", "2026-02-29", "Hall", 5));
+    int leap = m.createEvent("Leap", "2024-02-29", "Hall", 5);
+    CHECK(m.findEvent(leap) != nullptr);
+}
+
+TEST(manager_update_event_guards_capacity_and_promotes) {
+    EventManager m;
+    int e = m.createEvent("Show", "2026-06-01", "Arena", 1);
+    int a = m.registerAttendee("A", "a@x.com");
+    int b = m.registerAttendee("B", "b@x.com");
+    int c = m.registerAttendee("C", "c@x.com");
+    m.book(e, a);
+    m.book(e, b);
+    m.book(e, c);
+
+    auto promoted = m.updateEvent(e, "Show 2", "2026-06-02", "Stage", 2);
+    CHECK_EQ(promoted.size(), std::size_t{1});
+    CHECK_EQ(promoted[0], b);
+    CHECK(m.findEvent(e)->isConfirmed(b));
+    CHECK(m.findEvent(e)->isWaitlisted(c));
+    CHECK(m.findEventByName("Show") == nullptr);
+    CHECK(m.findEventByName("show 2")->id() == e);
+
+    CHECK_THROWS(m.updateEvent(e, "Show 2", "2026-06-02", "Stage", 1));
+}
+
+TEST(manager_update_and_delete_attendee) {
+    EventManager m;
+    int e = m.createEvent("Show", "2026-06-01", "Arena", 1);
+    int a = m.registerAttendee("A", "a@x.com");
+    int b = m.registerAttendee("B", "b@x.com");
+    m.book(e, a);
+    m.book(e, b);
+
+    m.updateAttendee(a, "Alice", "alice@x.com");
+    CHECK(m.findAttendeeByEmail("a@x.com") == nullptr);
+    CHECK_EQ(m.findAttendeeByEmail("ALICE@x.com")->id, a);
+
+    CHECK(m.deleteAttendee(a));
+    CHECK(!m.deleteAttendee(a));
+    CHECK(m.findAttendee(a) == nullptr);
+    CHECK(m.findEvent(e)->isConfirmed(b));
+}
+
+TEST(manager_events_sorted) {
+    EventManager m;
+    m.createEvent("Zebra", "2026-08-01", "H", 5, "", "02:00 PM");
+    m.createEvent("Alpha", "2026-07-01", "H", 10, "", "03:00 PM");
+    m.createEvent("Morning", "2026-07-01", "H", 10, "", "09:00 AM");
+
+    auto byName = m.eventsSorted(EventManager::SortField::Name);
+    CHECK_EQ(byName[0]->name(), std::string("Alpha"));
+    CHECK_EQ(byName[1]->name(), std::string("Morning"));
+    CHECK_EQ(byName[2]->name(), std::string("Zebra"));
+
+    auto byDate = m.eventsSorted(EventManager::SortField::Date);
+    CHECK_EQ(byDate[0]->name(), std::string("Morning"));
+    CHECK_EQ(byDate[1]->name(), std::string("Alpha"));
+    CHECK_EQ(byDate[2]->name(), std::string("Zebra"));
+
+    auto byCapDesc = m.eventsSorted(EventManager::SortField::Capacity, EventManager::SortOrder::Descending);
+    CHECK_EQ(byCapDesc[0]->capacity(), 10);
+    CHECK_EQ(byCapDesc[2]->capacity(), 5);
+}
+
+TEST(manager_time_validation_and_email_trim) {
+    EventManager m;
+    int e = m.createEvent("  Keynote  ", "2026-10-15", "Hall", 10, "", "9:05 pm");
+    CHECK_EQ(m.findEvent(e)->name(), std::string("Keynote"));
+    CHECK_EQ(m.findEvent(e)->time(), std::string("09:05 PM"));
+
+    CHECK_THROWS(m.createEvent("BadT1", "2026-10-15", "Hall", 5, "", "0:00 AM"));
+    CHECK_THROWS(m.createEvent("BadT2", "2026-10-15", "Hall", 5, "", "13:00 PM"));
+    CHECK_THROWS(m.createEvent("BadT3", "2026-10-15", "Hall", 5, "", "09:60 AM"));
+    CHECK_THROWS(m.createEvent("BadT4", "2026-10-15", "Hall", 5, "", "09:00 XM"));
+    CHECK_THROWS(m.createEvent("Spaces", "2026-10-15", "   ", 5));
+    CHECK_THROWS(m.registerAttendee("Bob", "not-an-email"));
+}

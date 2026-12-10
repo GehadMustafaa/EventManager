@@ -24,3 +24,15 @@ TEST(event_list_clear) {
     CHECK(list.empty());
     CHECK(list.findById(1) == nullptr);
 }
+
+TEST(event_list_range_for) {
+    EventList list;
+    list.append(Event(1, "A", "2026-01-01", "V", 10));
+    list.append(Event(2, "B", "2026-01-02", "V", 10));
+    int count = 0;
+    for (const Event& e : list) {
+        ++count;
+        CHECK_EQ(e.id(), count);
+    }
+    CHECK_EQ(count, 2);
+}

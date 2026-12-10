@@ -1,9 +1,12 @@
 #pragma once
 #include "CommandRegistry.h"
 #include "EventManager.h"
+#include "Icons.h"
 #include "Snapshot.h"
 #include <QHash>
+#include <QList>
 #include <QMainWindow>
+#include <QPair>
 #include <QString>
 
 class ActionToast;
@@ -52,6 +55,7 @@ public:
 
 protected:
   void closeEvent(QCloseEvent *event) override;
+  void changeEvent(QEvent *event) override;
   void resizeEvent(QResizeEvent *event) override;
   void showEvent(QShowEvent *event) override;
   bool eventFilter(QObject *watched, QEvent *event) override;
@@ -84,6 +88,7 @@ private slots:
   void setDarkMode(bool dark);
   void setHighContrast(bool high);
   void setAutoSave(bool enabled);
+  void setReduceMotion(bool reduce);
 
 private:
   void buildUi();
@@ -96,6 +101,7 @@ private:
   QWidget *buildAttendeesView();
   QWidget *buildEventInspector();
   QWidget *buildAttendeeInspector();
+  void refreshThemeVisuals();
   void trackHover(QAbstractItemView *view, HoverDelegate *delegate);
   void switchView(ViewMode mode);
   void setStatusFilter(StatusFilter filter);
@@ -132,6 +138,7 @@ private:
   ViewMode activeView_ = ViewMode::Events;
   StatusFilter statusFilter_ = StatusFilter::All;
   QHash<QObject *, HoverDelegate *> hoverViewports_;
+  QList<QPair<QLabel *, Icons::Illustration>> illustrationLabels_;
 
   CommandPalette *palette_ = nullptr;
   ActionToast *toast_ = nullptr;
@@ -148,16 +155,26 @@ private:
   QLabel *railStatusDot_ = nullptr;
   QLabel *railStatusText_ = nullptr;
   QPushButton *navEventsBtn_ = nullptr;
+  QLabel *navEventsIcon_ = nullptr;
   QLabel *navEventsBadge_ = nullptr;
   QPushButton *navAttendeesBtn_ = nullptr;
+  QLabel *navAttendeesIcon_ = nullptr;
   QLabel *navAttendeesBadge_ = nullptr;
+  QLabel *railPaletteIcon_ = nullptr;
+  QFrame *railDivider_ = nullptr;
   QPushButton *segFilterButtons_[4] = {};
   QPushButton *railAutoSaveBtn_ = nullptr;
+  QLabel *railAutoSaveIcon_ = nullptr;
   QLabel *railAutoSaveBadge_ = nullptr;
+  QWidget *railAutoSaveSwitch_ = nullptr;
   QPushButton *railDarkBtn_ = nullptr;
+  QLabel *railDarkIcon_ = nullptr;
   QLabel *railDarkBadge_ = nullptr;
+  QWidget *railDarkSwitch_ = nullptr;
   QPushButton *railContrastBtn_ = nullptr;
+  QLabel *railContrastIcon_ = nullptr;
   QLabel *railContrastBadge_ = nullptr;
+  QWidget *railContrastSwitch_ = nullptr;
 
   // Degraded banner
   QFrame *degradedBanner_ = nullptr;
@@ -173,6 +190,8 @@ private:
   QFrame *eventsSegFrame_ = nullptr;
   QPushButton *eventsNewBtn_ = nullptr;
   QTableWidget *eventsTable_ = nullptr;
+  QFrame *eventSearchBox_ = nullptr;
+  QLabel *eventSearchIcon_ = nullptr;
   QLineEdit *eventSearch_ = nullptr;
   QLabel *eventsCount_ = nullptr;
   QLabel *eventsFilterEmptyLabel_ = nullptr;
@@ -181,6 +200,8 @@ private:
   // Attendees view
   QPushButton *attendeesRegisterBtn_ = nullptr;
   QTableWidget *attendeesTable_ = nullptr;
+  QFrame *attendeeSearchBox_ = nullptr;
+  QLabel *attendeeSearchIcon_ = nullptr;
   QLineEdit *attendeeSearch_ = nullptr;
   QLabel *attendeesCount_ = nullptr;
   QLabel *attendeesFilterEmptyLabel_ = nullptr;
@@ -190,11 +211,17 @@ private:
   QFrame *eventInspectorPanel_ = nullptr;
   QStackedWidget *eventInspectorStack_ = nullptr;
   QLabel *eventTitle_ = nullptr;
-  QLabel *eventMeta_ = nullptr;
+  QLabel *eventMetaDateIcon_ = nullptr;
+  QLabel *eventMetaDate_ = nullptr;
+  QLabel *eventMetaTimeIcon_ = nullptr;
+  QLabel *eventMetaTime_ = nullptr;
+  QLabel *eventMetaVenueIcon_ = nullptr;
+  QLabel *eventMetaVenue_ = nullptr;
   QLabel *eventDescription_ = nullptr;
   QLabel *seatsLabel_ = nullptr;
   QLabel *statusChip_ = nullptr;
   QProgressBar *seatMeter_ = nullptr;
+  int lastMeterEventId_ = -1;
   QPushButton *editEventBtn_ = nullptr;
   QPushButton *deleteEventBtn_ = nullptr;
   QComboBox *quickBookCombo_ = nullptr;

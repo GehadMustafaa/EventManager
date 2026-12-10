@@ -1,4 +1,5 @@
 #include "ConfirmDialog.h"
+#include "Icons.h"
 #include "Theme.h"
 #include <QHBoxLayout>
 #include <QLabel>
@@ -17,6 +18,17 @@ ConfirmDialog::ConfirmDialog(const QString &title, const QString &body,
   auto *heading = new QLabel(title);
   heading->setFont(Theme::titleFont(18));
   heading->setWordWrap(true);
+
+  auto *headRow = new QHBoxLayout;
+  headRow->setSpacing(Theme::space2);
+  if (destructive) {
+    auto *iconLbl = new QLabel;
+    iconLbl->setFixedSize(28, 28);
+    iconLbl->setAlignment(Qt::AlignCenter);
+    iconLbl->setPixmap(Icons::pixmap(Icons::Name::Alert, 18, Theme::color("danger-text")));
+    headRow->addWidget(iconLbl, 0, Qt::AlignTop);
+  }
+  headRow->addWidget(heading, 1, Qt::AlignVCenter);
 
   auto *message = new QLabel(body);
   message->setProperty("role", "muted");
@@ -50,6 +62,10 @@ ConfirmDialog::ConfirmDialog(const QString &title, const QString &body,
 
   auto *confirmBtn = new QPushButton(confirmLabel);
   confirmBtn->setProperty("variant", destructive ? "danger" : "primary");
+  if (destructive) {
+    confirmBtn->setIcon(Icons::themeIcon(Icons::Name::Delete, 15, "danger-text"));
+    confirmBtn->setIconSize(QSize(15, 15));
+  }
   confirmBtn->setFocusPolicy(Qt::TabFocus);
   confirmBtn->setDefault(!destructive || !cancelBtn);
   confirmBtn->setAutoDefault(!destructive || !cancelBtn);
@@ -72,7 +88,7 @@ ConfirmDialog::ConfirmDialog(const QString &title, const QString &body,
   layout->setContentsMargins(Theme::space6, Theme::space6, Theme::space6,
                              Theme::space6);
   layout->setSpacing(Theme::space3);
-  layout->addWidget(heading);
+  layout->addLayout(headRow);
   layout->addWidget(message);
   layout->addSpacing(Theme::space2);
   layout->addLayout(buttons);

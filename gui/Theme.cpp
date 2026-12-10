@@ -97,12 +97,18 @@ QMenu::item:disabled { color: @{text-off}; }
 QMenu::separator { height: 1px; background: @{border-subtle}; margin: 4px 8px; }
 
 QFrame#panel { background: @{panel}; border: 1px solid @{border-subtle}; border-radius: 12px; }
-QFrame#well { background: @{app}; border: 1px solid @{border-subtle}; border-radius: 12px; }
+QFrame#well { background: @{app}; border: 1px solid @{border-subtle}; border-radius: 10px; }
 QFrame#sidebarRail { background: @{app}; border-right: 1px solid @{border-subtle}; }
+QFrame#sidebarDivider { background: @{border-subtle}; max-height: 1px; min-height: 1px; border: none; }
 QFrame#compactBar { background: @{app}; border-bottom: 1px solid @{border-subtle}; }
-QFrame#segmented { background: @{fill}; border: 1px solid @{border-subtle}; border-radius: 6px; padding: 2px; }
+QFrame#segmented { background: @{fill}; border: 1px solid @{border-subtle}; border-radius: 8px; padding: 3px; }
+QFrame#searchBox { background: @{panel}; border: 1px solid @{control}; border-radius: 6px; padding: 0px 8px; min-height: 32px; }
+QFrame#searchBox:hover { border-color: @{text-2}; }
+QFrame#searchBox[focused="true"] { border: 2px solid @{accent}; padding: 0px 7px; }
+QFrame#searchBox[disabled="true"] { background: @{fill}; border: 1px dashed @{border-subtle}; }
 QFrame#commandPalette { background: @{panel}; border: 1px solid @{border}; border-radius: 12px; }
 QFrame#toastPill { background: @{panel}; border: 1px solid @{border}; border-radius: 12px; }
+QFrame#capacityCard { background: @{app}; border: 1px solid @{border-subtle}; border-radius: 8px; }
 QFrame#degradedBanner[severity="danger"] { background: @{danger-bg}; border: none; border-bottom: 1px solid @{danger-border}; border-radius: 0px; }
 QFrame#degradedBanner[severity="warning"] { background: @{warning-bg}; border: none; border-bottom: 1px solid @{warning}; border-radius: 0px; }
 QSplitter::handle { background: transparent; }
@@ -161,25 +167,24 @@ QPushButton[variant="icon"]:pressed { background: @{fill-hover}; color: @{text};
 QPushButton[variant="icon"][kbdFocus="true"] { border: 2px solid @{accent}; }
 QPushButton[variant="icon"]:disabled { background: transparent; color: @{text-off}; border: 1px dashed @{border-subtle}; font-weight: 400; }
 QPushButton[variant="nav"] { background: transparent; border: 1px solid transparent; border-radius: 6px;
-                             padding: 4px 10px; min-height: 24px; text-align: left; font-weight: 400; color: @{text-2}; }
+                             padding: 5px 10px; min-height: 24px; text-align: left; font-weight: 400; color: @{text-2}; }
 QPushButton[variant="nav"]:hover { background: @{fill}; color: @{text}; }
 QPushButton[variant="nav"]:pressed { background: @{fill-active}; color: @{text}; }
 QPushButton[variant="nav"][active="true"] { background: @{fill-active}; color: @{text}; font-weight: 600; }
-QPushButton[variant="nav"][kbdFocus="true"] { border: 2px solid @{accent}; padding: 3px 9px; }
+QPushButton[variant="nav"][kbdFocus="true"] { border: 2px solid @{accent}; padding: 4px 9px; }
 QPushButton[variant="nav"] QLabel[role="navText"] { color: @{text-2}; font-weight: 400; }
 QPushButton[variant="nav"]:hover QLabel[role="navText"], QPushButton[variant="nav"]:pressed QLabel[role="navText"] { color: @{text}; }
 QPushButton[variant="nav"][active="true"] QLabel[role="navText"] { color: @{text}; font-weight: 600; }
-QPushButton[variant="nav"] QLabel[toggleChip="true"] { background: @{panel}; color: @{text-2}; border: 1px solid @{border};
-                                                      border-radius: 6px; padding: 1px 9px; min-height: 20px; font-size: 11px; font-weight: 600; }
-QPushButton[variant="nav"] QLabel[toggleChip="true"][chip="subtle"] { background: @{fill-active}; color: @{text}; border: 1px solid @{border}; }
-QPushButton[variant="nav"]:hover QLabel[toggleChip="true"] { background: @{fill-hover}; color: @{text}; border: 1px solid @{border-strong}; }
-QPushButton[variant="nav"]:pressed QLabel[toggleChip="true"] { background: @{fill-active}; color: @{text}; border: 1px solid @{text-2}; }
-QPushButton[variant="segment"] { background: transparent; border: 2px solid transparent; border-radius: 4px;
-                                 padding: 3px 7px; min-height: 18px; font-size: 12px; font-weight: 400; color: @{text-2}; }
+QPushButton[variant="nav"] QLabel[toggleChip="true"] { background: transparent; color: @{text-2}; border: none;
+                                                      padding: 0px 4px; min-height: 24px; font-size: 11px; font-weight: 600; }
+QPushButton[variant="nav"] QLabel[toggleChip="true"][chip="subtle"] { color: @{accent-text}; }
+QPushButton[variant="nav"]:hover QLabel[toggleChip="true"] { color: @{text}; }
+QPushButton[variant="segment"] { background: transparent; border: 2px solid transparent; border-radius: 6px;
+                                 padding: 3px 9px; min-height: 18px; font-size: 12px; font-weight: 400; color: @{text-2}; }
 QPushButton[variant="segment"]:hover { color: @{text}; }
 QPushButton[variant="segment"][kbdFocus="true"] { border-color: @{accent}; }
-QPushButton[variant="segment"]:checked { background: @{seg-active}; color: @{text}; font-weight: 600; border: 1px solid @{border-subtle}; padding: 4px 8px; }
-QPushButton[variant="segment"]:checked[kbdFocus="true"] { border: 2px solid @{accent}; padding: 3px 7px; }
+QPushButton[variant="segment"]:checked { background: @{seg-active}; color: @{text}; font-weight: 600; border: 1px solid @{border-subtle}; padding: 4px 10px; }
+QPushButton[variant="segment"]:checked[kbdFocus="true"] { border: 2px solid @{accent}; padding: 3px 9px; }
 
 QLineEdit, QSpinBox, QDateEdit, QTimeEdit, QComboBox, QPlainTextEdit {
               background: @{panel}; color: @{text}; border: 1px solid @{control}; border-radius: 6px;
@@ -200,6 +205,8 @@ QLineEdit[invalid="true"][kbdFocus="true"], QSpinBox[invalid="true"][kbdFocus="t
 QLineEdit#paletteInput { background: transparent; border: none; border-bottom: 1px solid @{border-subtle};
                          border-radius: 0; padding: 12px 16px; font-size: 14px; }
 QLineEdit#paletteInput[kbdFocus="true"] { border: none; border-bottom: 1px solid @{border-subtle}; padding: 12px 16px; }
+QLineEdit[searchInner="true"], QLineEdit[searchInner="true"]:hover, QLineEdit[searchInner="true"]:focus, QLineEdit[searchInner="true"]:disabled {
+                         background: transparent; border: none; padding: 5px 4px; min-height: 20px; }
 QComboBox::drop-down, QDateEdit::drop-down { subcontrol-origin: border; subcontrol-position: center right; width: 24px; border: none; background: transparent; }
 QSpinBox::up-button, QSpinBox::down-button { width: 16px; border: none; background: transparent; }
 QComboBox QAbstractItemView { background: @{panel}; color: @{text}; border: 1px solid @{border-subtle}; border-radius: 6px; padding: 4px;
@@ -468,19 +475,19 @@ void apply(QApplication &app, Mode m, bool hc) {
   if (m == Mode::Dark) {
     if (hc)
       build(kDarkHcNeutral, kDarkHcAccent, kDarkHcSuccess, kDarkHcWarning,
-            kDarkHcDanger, kDarkHcControl, kDarkHcTextOff, kOnSolid, true,
+            kDarkHcDanger, kDarkHcControl, kDarkHcTextOff, kOnSolidDark, true,
             true);
     else
       build(kDarkNeutral, kDarkAccent, kDarkSuccess, kDarkWarning, kDarkDanger,
-            kDarkControl, kDarkTextOff, kOnSolid, true, false);
+            kDarkControl, kDarkTextOff, kOnSolidDark, true, false);
   } else {
     if (hc)
       build(kLightHcNeutral, kLightHcAccent, kLightHcSuccess, kLightHcWarning,
-            kLightHcDanger, kLightHcControl, kLightHcTextOff, kOnSolid, false,
+            kLightHcDanger, kLightHcControl, kLightHcTextOff, kOnSolidLight, false,
             true);
     else
       build(kLightNeutral, kLightAccent, kLightSuccess, kLightWarning,
-            kLightDanger, kLightControl, kLightTextOff, kOnSolid, false, false);
+            kLightDanger, kLightControl, kLightTextOff, kOnSolidLight, false, false);
   }
 
   static bool styled = false;

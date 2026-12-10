@@ -5,13 +5,21 @@
 #include "Theme.h"
 
 namespace {
-constexpr int kMeterWidth = 56;
-constexpr int kMeterHeight = 4;
+constexpr int kMeterWidth = 58;
+constexpr int kMeterHeight = 6;
 constexpr int kMeterGap = 10;
 constexpr int kPositionColumn = 28;
+constexpr int kAvatarSize = 24;
 constexpr int kCancelWidth = 64;
 constexpr int kCancelHeight = 26;
+
+QString initialsFor(const QString& name) {
+    const QStringList parts = name.trimmed().split(' ', Qt::SkipEmptyParts);
+    if (parts.isEmpty()) return QStringLiteral("?");
+    if (parts.size() == 1) return parts[0].left(1).toUpper();
+    return (parts.first().left(1) + parts.last().left(1)).toUpper();
 }
+}  // namespace
 
 void HoverDelegate::paintBackground(QPainter* painter, const QStyleOptionViewItem& option, const QModelIndex& index) const {
     const bool selected = option.state & QStyle::State_Selected;
@@ -19,16 +27,21 @@ void HoverDelegate::paintBackground(QPainter* painter, const QStyleOptionViewIte
         painter->fillRect(option.rect, Theme::color("accent-bg"));
         if (index.column() == 0) {
             const bool focused = option.state & QStyle::State_HasFocus;
-            painter->fillRect(QRect(option.rect.left(), option.rect.top() + 4, 3, option.rect.height() - 8),
-                              Theme::color(focused ? "accent" : "accent-text"));
+            painter->save();
+            painter->setRenderHint(QPainter::Antialiasing, true);
+            painter->setPen(Qt::NoPen);
+            painter->setBrush(Theme::color(focused ? "accent" : "accent-text"));
+            painter->drawRoundedRect(QRect(option.rect.left() + 2, option.rect.top() + 6, 3, option.rect.height() - 12), 1.5, 1.5);
+            painter->restore();
         }
-        painter->save();
-        painter->setPen(Theme::color("accent-border"));
-        painter->drawLine(option.rect.topLeft(), option.rect.topRight());
-        painter->drawLine(option.rect.bottomLeft(), option.rect.bottomRight());
-        painter->restore();
     } else if (index.row() == hoverRow) {
         painter->fillRect(option.rect, Theme::color("fill"));
+    }
+    if (!selected) {
+        painter->save();
+        painter->setPen(Theme::color("border-subtle"));
+        painter->drawLine(option.rect.bottomLeft(), option.rect.bottomRight());
+        painter->restore();
     }
 }
 
@@ -49,17 +62,19 @@ void TableDelegate::paint(QPainter* painter, const QStyleOptionViewItem& option,
         painter->setPen(Qt::NoPen);
         const QRect track(area.left(), area.center().y() - kMeterHeight / 2, kMeterWidth, kMeterHeight);
         painter->setBrush(Theme::color("fill-active"));
-        painter->drawRoundedRect(track, 2, 2);
+        painter->drawRoundedRect(track, 3, 3);
 
         const int fillWidth = booked > 0 ? qMax(kMeterHeight, int(kMeterWidth * fraction)) : 0;
         painter->setBrush(Theme::color(full ? "danger" : fraction >= 0.8 ? "warning" : "accent"));
-        if (fillWidth > 0) painter->drawRoundedRect(QRect(track.left(), track.top(), qMin(fillWidth, kMeterWidth), kMeterHeight), 2, 2);
+        if (fillWidth > 0)
+            painter->drawRoundedRect(QRect(track.left(), track.top(), qMin(fillWidth, kMeterWidth), kMeterHeight), 3, 3);
 
         // State is also spelled out in text, so colour is never the only signal.
         const QString text = full ? QStringLiteral("Full") : QStringLiteral("%1 / %2").arg(booked).arg(capacity);
         const QRect textRect(track.right() + kMeterGap, area.top(), area.right() - track.right() - kMeterGap, area.height());
         painter->setPen(Theme::color(full ? "danger-text" : "text-2"));
-        painter->drawText(textRect, int(Qt::AlignVCenter) | int(Qt::AlignLeft), option.fontMetrics.elidedText(text, Qt::ElideRight, textRect.width()));
+        painter->drawText(textRect, int(Qt::AlignVCenter) | int(Qt::AlignLeft),
+                          option.fontMetrics.elidedText(text, Qt::ElideRight, textRect.width()));
     } else {
         const bool right = index.data(ItemRole::AlignRight).toBool();
         const bool mono = index.data(ItemRole::Monospace).toBool();
@@ -96,7 +111,7 @@ void PersonDelegate::paint(QPainter* painter, const QStyleOptionViewItem& option
         painter->drawRoundedRect(bgRect, Theme::radiusControl, Theme::radiusControl);
         if (selected && (option.state & QStyle::State_HasFocus)) {
             painter->setBrush(Theme::color("accent"));
-            painter->drawRoundedRect(QRect(bgRect.left() + 2, bgRect.top() + 5, 3, bgRect.height() - 10), 1, 1);
+            painter->drawRoundedRect(QRect(bgRect.left() + 2, bgRect.top() + 6, 3, bgRect.height() - 12), 1.5, 1.5);
         }
     }
 
@@ -129,7 +144,6 @@ void PersonDelegate::paint(QPainter* painter, const QStyleOptionViewItem& option
             const QString kind = index.data(ItemRole::BadgeKind).toString();
             const QString bgKey = kind == "warning" ? "warning-bg" : kind == "neutral" ? "fill" : "success-bg";
             const QString fgKey = kind == "warning" ? "warning-text" : kind == "neutral" ? "text-2" : "success-text";
-            painter->setRenderHint(QPainter::Antialiasing, true);
             painter->setPen(Qt::NoPen);
             painter->setBrush(Theme::color(bgKey.toLatin1().constData()));
             painter->drawRoundedRect(bRect, 10, 10);
@@ -140,25 +154,39 @@ void PersonDelegate::paint(QPainter* painter, const QStyleOptionViewItem& option
         }
     }
 
-    painter->setFont(option.font);
     const int position = index.data(ItemRole::Position).toInt();
+    const QString name = index.data(Qt::DisplayRole).toString();
     if (position > 0) {
-        painter->setFont(Theme::monoFont(12));
-        painter->setPen(Theme::color("text-2"));
-        painter->drawText(QRect(area.left(), area.top(), kPositionColumn, area.height()),
-                          int(Qt::AlignVCenter) | int(Qt::AlignLeft), QString::number(position));
+        painter->setFont(Theme::monoFont(11));
+        const QRect posRect(area.left(), area.center().y() - 10, 22, 20);
+        painter->setPen(Qt::NoPen);
+        painter->setBrush(Theme::color("warning-bg"));
+        painter->drawRoundedRect(posRect, 6, 6);
+        painter->setPen(Theme::color("warning-text"));
+        painter->drawText(posRect, Qt::AlignCenter, QString("#%1").arg(position));
         area.setLeft(area.left() + kPositionColumn);
-        painter->setFont(option.font);
+    } else if (badgeText.isEmpty()) {
+        // Monogram avatar circle for confirmed person rows
+        const QRect avRect(area.left(), area.center().y() - kAvatarSize / 2, kAvatarSize, kAvatarSize);
+        painter->setPen(Qt::NoPen);
+        painter->setBrush(Theme::color("accent-bg"));
+        painter->drawEllipse(avRect);
+        QFont avFont = option.font;
+        avFont.setPixelSize(10);
+        avFont.setWeight(QFont::DemiBold);
+        painter->setFont(avFont);
+        painter->setPen(Theme::color("accent-text"));
+        painter->drawText(avRect, Qt::AlignCenter, initialsFor(name));
+        area.setLeft(area.left() + kAvatarSize + Theme::space2);
     }
 
+    painter->setFont(option.font);
     const QFontMetrics& fm = option.fontMetrics;
-    const QString name = index.data(Qt::DisplayRole).toString();
     const QString email = index.data(ItemRole::Email).toString();
     const QVariant elideVar = index.data(ItemRole::ElideMode);
     const Qt::TextElideMode elideMode =
         elideVar.isValid() ? static_cast<Qt::TextElideMode>(elideVar.toInt()) : Qt::ElideRight;
 
-    // Grant +6px rasterization slack so DirectWrite subpixel rounding never truncates fitting labels.
     constexpr int kTextSlack = 6;
     const int nameNatural = fm.horizontalAdvance(name) + kTextSlack;
     const int emailNatural = email.isEmpty() ? 0 : fm.horizontalAdvance(email) + kTextSlack;

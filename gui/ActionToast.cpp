@@ -3,6 +3,8 @@
 #include <QLabel>
 #include <QPushButton>
 #include <QTimer>
+#include "Icons.h"
+#include "Motion.h"
 #include "Theme.h"
 
 ActionToast::ActionToast(QWidget* parent) : QFrame(parent), timer_(new QTimer(this)) {
@@ -22,8 +24,10 @@ ActionToast::ActionToast(QWidget* parent) : QFrame(parent), timer_(new QTimer(th
     actionButton_->setFocusPolicy(Qt::TabFocus);
     actionButton_->hide();
 
-    closeButton_ = new QPushButton(QString::fromUtf8("\xC3\x97"));
+    closeButton_ = new QPushButton;
     closeButton_->setProperty("variant", "icon");
+    closeButton_->setIcon(Icons::themeIcon(Icons::Name::Close, 14, "text-2"));
+    closeButton_->setIconSize(QSize(14, 14));
     closeButton_->setFixedSize(26, 26);
     closeButton_->setAccessibleName("Dismiss notification");
     closeButton_->setFocusPolicy(Qt::TabFocus);
@@ -60,8 +64,16 @@ void ActionToast::showMessage(const QString& text, const QString& actionLabel,
 
     adjustSize();
     reposition();
-    show();
-    raise();
+    if (Motion::enabled() && parentWidget()) {
+        const QPoint targetPos = pos();
+        move(targetPos.x(), targetPos.y() + 12);
+        show();
+        raise();
+        Motion::animate(this, "pos", targetPos, Motion::kNormal, Motion::decelerate());
+    } else {
+        show();
+        raise();
+    }
     timer_->start(6000);
 }
 

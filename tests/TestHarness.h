@@ -1,5 +1,6 @@
 #pragma once
 #include <functional>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -31,6 +32,30 @@ struct TestRegistrar {
 #define CHECK(cond) \
     do { \
         if (!(cond)) throw TestFailure{std::string(__FILE__) + ":" + std::to_string(__LINE__) + " " + #cond}; \
+    } while (0)
+
+#define CHECK_EQ(a, b) \
+    do { \
+        const auto& valA_ = (a); \
+        const auto& valB_ = (b); \
+        if (!(valA_ == valB_)) { \
+            std::ostringstream oss_; \
+            oss_ << __FILE__ << ":" << __LINE__ << " expected " << #a << " == " << #b \
+                 << " (" << valA_ << " vs " << valB_ << ")"; \
+            throw TestFailure{oss_.str()}; \
+        } \
+    } while (0)
+
+#define CHECK_NE(a, b) \
+    do { \
+        const auto& valA_ = (a); \
+        const auto& valB_ = (b); \
+        if (!(valA_ != valB_)) { \
+            std::ostringstream oss_; \
+            oss_ << __FILE__ << ":" << __LINE__ << " expected " << #a << " != " << #b \
+                 << " (" << valA_ << ")"; \
+            throw TestFailure{oss_.str()}; \
+        } \
     } while (0)
 
 #define CHECK_THROWS(expr) \

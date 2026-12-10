@@ -11,6 +11,7 @@
 #include <QVBoxLayout>
 #include "DateUtil.h"
 #include "FormField.h"
+#include "Icons.h"
 #include "Theme.h"
 
 namespace {
@@ -113,6 +114,8 @@ EventDialog::EventDialog(QWidget* parent)
     cancel->setFocusPolicy(Qt::TabFocus);
     auto* create = new QPushButton("Create Event");
     create->setProperty("variant", "primary");
+    create->setIcon(Icons::themeIcon(Icons::Name::Check, 15, "on-solid"));
+    create->setIconSize(QSize(15, 15));
     create->setFocusPolicy(Qt::TabFocus);
     create->setDefault(true);
     submitButton_ = create;

@@ -1,66 +1,61 @@
 # Smart Event Management System
 
-Desktop and CLI event manager written in C++17 and Qt Widgets for scheduling events, tracking attendees, managing bookings, and automating FIFO waiting lists.
+C++17 console application for managing events, attendee registration, ticket bookings, and waiting lists.
 
----
+## Scope
 
-## Highlights
+In scope:
+- Create, list, search, and delete events
+- Register attendees with unique emails
+- Book tickets with automatic waiting list when an event is full
+- Cancel bookings with automatic promotion of the first waitlisted attendee
+- Search events by name or ID and attendees by email or ID
+- Save and load all data to a text file
+- Unit tests, benchmark, and complexity report
 
-- **Event Management** — Create, edit, search, sort (`id`, `name`, `date`, `capacity`, `booked`), filter (`All`, `Open`, `Almost Full`, `Full`), and delete events with calendar date (`YYYY-MM-DD`), 12-hour time (`hh:mm AM/PM`), venue, capacity, and multi-line notes.
-- **Attendees & Waitlists** — Register, edit, search, and remove attendees with case-insensitive unique email checks. Bookings automatically move to a FIFO waitlist when capacity is reached and auto-promote when a seat frees up or capacity grows.
-- **Desktop GUI (`sem_gui`)** — Master-detail workspace with inline form validation, a fuzzy `Ctrl+K` Command Palette, `Ctrl+Z` snapshot undo with toast notifications, safe confirmation dialogs, Light/Dark and High-Contrast OKLCH themes, keyboard-only focus rings, and UI Automation metadata.
-- **Safe Persistence (`V|2`)** — Writes atomically via `.tmp` + `.bak` backup, reads legacy v1 files, exports to CSV, and switches to recovery mode instead of overwriting a corrupt data file.
-- **Interactive CLI (`sem`)** — 17-action console menu sharing the same core engine and file format as the GUI.
+Out of scope: networking, authentication, payments, database engines, multi-threading, attendee deletion or editing, event editing.
 
-## Quick Start
+## Tech Stack
 
-**Requirements:** C++17 compiler (GCC 9+, Clang 10+, or MSVC 2019+), CMake 3.16+, and Qt 6 (or Qt 5) Widgets for the GUI.
+- Language: C++17, standard library only
+- Build: CMake 3.16+
+- Compilers: GCC 9+, Clang 10+, MSVC 2019+
+- Testing: in-repo minimal harness (`tests/TestHarness.h`) run through CTest
+- Persistence: pipe-delimited text file
+- Interface: console menu and Qt Widgets GUI (Qt 6, Qt 5 also supported)
 
-```bash
-cmake -S . -B build
-cmake --build build
-```
+## Build and Run
 
-Run either interface (passing an optional file path lets both read the same database):
+    cmake -S . -B build
+    cmake --build build
+    ./build/sem [data-file]
+    ./build/sem_tests
+    ./build/sem_bench
+    ./build/sem_gui [data-file]
 
-```bash
-./build/sem_gui [data-file]   # Qt desktop app (defaults to per-user app data dir)
-./build/sem [data-file]       # Console menu (defaults to data/events.db)
-```
+`sem_gui` is built only when Qt is found; pass `-DSEM_BUILD_GUI=OFF` to skip it. Without a path argument the GUI stores data in the per-user application data folder. Both executables read the same file format, so pass the same path to share data.
 
-Run tests and benchmarks:
+Default data file: `data/events.db`.
 
-```bash
-ctest --test-dir build --output-on-failure
-./build/sem_bench
-```
+## Layout
 
-**CMake options:**
-- `-DSEM_BUILD_GUI=OFF` — skip `sem_gui` and build core/CLI targets only
-- `-DSEM_SANITIZERS=ON` — enable ASan/UBSan on `sem_core` (GCC/Clang)
-
-## Keyboard Shortcuts (`sem_gui`)
-
-| Shortcut | Action |
+| Path | Purpose |
 |---|---|
-| `Ctrl+K` | Open Command Palette |
-| `Ctrl+1` / `Ctrl+2` | Switch between Events and Attendees |
-| `/` | Focus search/filter bar |
-| `Ctrl+N` / `Ctrl+Shift+N` | New event / Register attendee |
-| `Ctrl+E` / `Ctrl+Shift+E` | Edit selected event / attendee |
-| `Del` / `Ctrl+Shift+Backspace` | Delete selected event / attendee |
-| `Ctrl+B` / `Ctrl+Shift+B` | Book / Cancel quick booking |
-| `Ctrl+Z` / `Ctrl+S` | Undo / Save |
-| `Ctrl+Shift+D` / `Ctrl+Shift+H` | Toggle Dark Mode / High Contrast |
-
-## Directory Structure
-
-```text
-include/   Core headers (Event, EventManager, EventList, HashTable, Queue, DateUtil, Snapshot, Storage, Menu)
-src/       Core implementation and CLI entry point
-gui/       Qt Widgets UI, Command Palette, OKLCH themes, delegates, and dialogs
-scripts/   generate_tokens.py (regenerates gui/ThemeTokens.inc)
-tests/     Unit tests (TestHarness.h via CTest)
-bench/     Empirical complexity benchmark
-docs/      DESIGN.md and REPORT.md
-```
+| `include/Attendee.h` | Attendee record |
+| `include/Queue.h` | Template linked-list queue (waiting list) |
+| `include/HashTable.h` | Template chained hash table (indexes, confirmed set) |
+| `include/Event.h`, `src/Event.cpp` | Event entity, seat accounting, booking and cancellation rules |
+| `include/EventList.h`, `src/EventList.cpp` | Singly linked list of events |
+| `include/EventManager.h`, `src/EventManager.cpp` | Application service: validation, indexes, orchestration |
+| `include/Storage.h`, `src/Storage.cpp` | File persistence |
+| `include/Menu.h`, `src/Menu.cpp` | Console interface |
+| `src/main.cpp` | Console entry point |
+| `gui/MainWindow.h/.cpp` | Main GUI window: events, attendees, booking, waiting list view, save/load |
+| `gui/EventDialog.h/.cpp` | New-event form |
+| `gui/AttendeeDialog.h/.cpp` | Register-attendee form |
+| `gui/Theme.h/.cpp`, `gui/ThemeTokens.inc` | Design tokens, palette, stylesheet (see `docs/DESIGN.md`) |
+| `gui/Delegates.h/.cpp`, `gui/FormField.h` | Row painting, form field widget |
+| `gui/main_gui.cpp` | GUI entry point |
+| `tests/` | Unit tests per component |
+| `bench/benchmark.cpp` | Empirical Big-O measurements |
+| `docs/REPORT.md` | Data structure and complexity report |
